@@ -1491,3 +1491,346 @@ input:checked + .slider:before { transform: translateX(22px); }
     grid-template-columns: 1fr;
   }
 }
+
+/* Visual infantil inspirado no layout do timer de referência */
+body.theme-infantil {
+  --bg-color: #edf6ff;
+  --card-bg: rgba(255, 255, 255, 0.82);
+  --modal-bg: #fffdfb;
+  --input-bg: #f5f2ff;
+  --text-color: #45435f;
+  --text-muted: #85829c;
+  --primary-soft: rgba(255, 165, 0, 0.14);
+  height: auto;
+  min-height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--bg-color);
+  background-image:
+    radial-gradient(ellipse at 10% 12%, rgba(255, 255, 255, 0.9) 0 5%, transparent 5.3%),
+    radial-gradient(ellipse at 88% 18%, rgba(255, 218, 227, 0.7) 0 8%, transparent 8.3%),
+    radial-gradient(ellipse at 84% 82%, rgba(200, 237, 255, 0.85) 0 11%, transparent 11.3%),
+    linear-gradient(145deg, #f8f2ff 0%, #e8f6ff 52%, #fff2e8 100%);
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+}
+
+body.theme-infantil .ambient-glow {
+  opacity: 0.08;
+  filter: blur(180px);
+}
+
+body.theme-infantil .top-bar {
+  padding: 18px 28px;
+}
+
+body.theme-infantil .logo-icon {
+  color: #ff9a76;
+  filter: none;
+}
+
+body.theme-infantil .logo-text {
+  color: #504b6b;
+  font-size: 19px;
+}
+
+body.theme-infantil .brand-subtitle {
+  color: #8c82a6;
+}
+
+body.theme-infantil .header-right {
+  position: fixed;
+  z-index: 12;
+  top: 50%;
+  left: 18px;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(151, 139, 187, 0.14);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 12px 32px rgba(90, 79, 128, 0.14);
+  backdrop-filter: blur(14px);
+}
+
+body.theme-infantil .meu-botao {
+  color: #77718f;
+  background: #f7f4ff;
+  border-color: transparent;
+  border-radius: 14px;
+}
+
+body.theme-infantil .meu-botao:hover {
+  color: #514c6d;
+  background: #eee9ff;
+}
+
+body.theme-infantil .meu-botao.accent-btn {
+  color: #fff;
+  background: #ff9a76;
+}
+
+body.theme-infantil .mode-btn {
+  color: #77718f;
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(151, 139, 187, 0.13);
+}
+
+body.theme-infantil .mode-btn.active {
+  color: #fff;
+  background: #ff9a76;
+  border-color: #ff9a76;
+  box-shadow: 0 5px 14px rgba(255, 154, 118, 0.25);
+}
+
+body.theme-infantil .container-principal {
+  position: relative;
+  width: min(650px, calc(100% - 120px));
+  min-height: 490px;
+  margin: 12px auto 30px;
+  padding: 32px 36px;
+  gap: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 38px;
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: 0 24px 60px rgba(106, 93, 147, 0.14), inset 0 1px 0 #fff;
+  backdrop-filter: blur(12px);
+}
+
+body.theme-infantil .container-principal::before {
+  position: absolute;
+  top: 20px;
+  right: 28px;
+  content: "🌈";
+  font-size: 30px;
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+
+body.theme-infantil .modos-timer-externo {
+  padding: 6px;
+  border: 1px solid rgba(151, 139, 187, 0.12);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 8px 18px rgba(90, 79, 128, 0.08);
+}
+
+body.theme-infantil .btn-modo {
+  padding: 11px 18px;
+  color: #85829c;
+  border-radius: 15px;
+}
+
+body.theme-infantil .btn-modo:hover {
+  color: #514c6d;
+  background: #f4efff;
+}
+
+body.theme-infantil .btn-modo.ativo {
+  color: #fff;
+  background: #ff9a76;
+  box-shadow: 0 5px 12px rgba(255, 154, 118, 0.22);
+}
+
+body.theme-infantil .cronometro-container {
+  width: 310px;
+  height: 310px;
+  border: 8px solid rgba(255, 255, 255, 0.9);
+  background: radial-gradient(circle at 35% 25%, #fff 0%, #fff9f3 72%);
+  box-shadow: 0 12px 0 rgba(230, 219, 255, 0.72), 0 20px 36px rgba(102, 91, 145, 0.14);
+}
+
+body.theme-infantil .circulo-fundo {
+  stroke: rgba(167, 154, 198, 0.2);
+}
+
+body.theme-infantil .circulo-progresso {
+  filter: drop-shadow(0 0 6px rgba(255, 165, 0, 0.28));
+}
+
+body.theme-infantil .cronometro h1 {
+  color: #514c6d;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-size: 68px;
+  letter-spacing: -3px;
+  text-shadow: none;
+}
+
+body.theme-infantil .cronometro p {
+  color: #f08a66;
+  text-shadow: none;
+}
+
+body.theme-infantil .cronometro .timer-encouragement {
+  margin-top: 8px;
+  color: #9690aa;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.theme-infantil .controles-externos {
+  gap: 12px;
+  margin-top: 0;
+}
+
+body.theme-infantil .btn-controle {
+  min-width: 150px;
+  border-radius: 18px;
+  background: #ff9a76;
+  box-shadow: 0 7px 0 #ed805d, 0 12px 22px rgba(226, 129, 97, 0.2);
+}
+
+body.theme-infantil .btn-controle:hover {
+  box-shadow: 0 8px 0 #ed805d, 0 15px 24px rgba(226, 129, 97, 0.23);
+}
+
+body.theme-infantil .btn-reiniciar {
+  color: #6d6688;
+  background: #e9e4ff;
+  border: 1px solid #ddd6ff;
+  box-shadow: 0 6px 0 #d5cdf4;
+}
+
+body.theme-infantil .btn-reiniciar:hover {
+  background: #e2dcff;
+  box-shadow: 0 7px 0 #d5cdf4;
+}
+
+body.theme-infantil .painel-lateral {
+  background: #fffdfb;
+  box-shadow: -10px 0 36px rgba(82, 71, 120, 0.16);
+}
+
+body.theme-infantil .painel-cabecalho {
+  background: #f6f1ff;
+  border-bottom-color: #eee9f8;
+}
+
+body.theme-infantil .settings-list,
+body.theme-infantil .time-input-box {
+  border-color: #eeeaf6;
+}
+
+@media (max-width: 900px) {
+  body.theme-infantil .top-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px 20px;
+    gap: 8px 12px;
+  }
+
+  body.theme-infantil .header-left {
+    position: static;
+    grid-column: 1;
+    justify-content: flex-start;
+    transform: none;
+  }
+
+  body.theme-infantil .header-center {
+    position: static;
+    grid-column: 2;
+    justify-content: flex-end;
+    transform: none;
+  }
+
+  body.theme-infantil .mode-btn {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  body.theme-infantil .header-right {
+    position: static;
+    grid-column: 1 / -1;
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    transform: none;
+  }
+
+  body.theme-infantil .container-principal {
+    width: min(620px, calc(100% - 32px));
+    min-height: 0;
+    margin-top: 8px;
+    padding: 22px 18px;
+    gap: 14px;
+  }
+
+  body.theme-infantil .cronometro-container {
+    width: 270px;
+    height: 270px;
+  }
+
+  body.theme-infantil .cronometro h1 {
+    font-size: 58px;
+  }
+
+  body.theme-infantil .controles-externos {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  body.theme-infantil .top-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+
+  body.theme-infantil .header-left,
+  body.theme-infantil .header-center,
+  body.theme-infantil .header-right {
+    width: 100%;
+    justify-content: center;
+  }
+
+  body.theme-infantil .header-right {
+    gap: 7px;
+  }
+
+  body.theme-infantil .meu-botao {
+    flex: 1 1 0;
+    padding: 9px 5px;
+  }
+
+  body.theme-infantil .container-principal {
+    min-height: 0;
+    padding: 28px 12px 24px;
+    gap: 18px;
+    border-radius: 28px;
+  }
+
+  body.theme-infantil .container-principal::before {
+    top: 12px;
+    right: 14px;
+    font-size: 22px;
+  }
+
+  body.theme-infantil .cronometro-container {
+    width: min(76vw, 290px);
+    height: min(76vw, 290px);
+  }
+
+  body.theme-infantil .cronometro h1 {
+    font-size: clamp(44px, 13vw, 60px);
+  }
+
+  body.theme-infantil .controles-externos {
+    width: 100%;
+  }
+
+  body.theme-infantil .btn-controle {
+    min-width: 0;
+    flex: 1;
+    padding: 13px 10px;
+  }
+}
