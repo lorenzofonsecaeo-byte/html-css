@@ -27,6 +27,10 @@ let config = {
   theme: 'aquarela',
   accentColor: '#ffa500',
   bgImageUrl: '',
+  bgMediaType: 'image',
+  bgOverlayOpacity: 0.35,
+  bgBrightness: 100,
+  bgBlur: 0,
   userAge: 8,
   userGender: 'all',
   userBirthday: '',
@@ -740,15 +744,20 @@ function saveProfiles(profiles) {
   if (window.__cloudSync) window.__cloudSync();
 }
 
+const CUSTOM_MEDIA_BG_PREFIX = 'custom-media:';
+
 function addProfile(name, age, gender, birthday) {
   const profiles = getProfiles();
+  const savedBgReference = localStorage.getItem('studyTimerBgImageUrl') || '';
   profiles.push({
     id: Date.now().toString(),
     name: name || 'Perfil',
     age: age || 8,
     gender: gender || 'all',
     birthday: birthday || '',
-    bgImageUrl: config.bgImageUrl || '',
+    bgImageUrl: config.bgImageUrl.startsWith('data:') ? savedBgReference : config.bgImageUrl || '',
+    bgMediaType: config.bgMediaType || 'image',
+    bgOverlayOpacity: config.bgOverlayOpacity ?? 0.35,
     createdAt: new Date().toISOString()
   });
   saveProfiles(profiles);
@@ -775,10 +784,26 @@ function selectProfile(id) {
   if (userAgeInput) userAgeInput.value = profile.age;
   if (userGenderSelect) userGenderSelect.value = profile.gender;
   if (userBirthdayInput) userBirthdayInput.value = profile.birthday || '';
-  if (profile.bgImageUrl) {
-    config.bgImageUrl = profile.bgImageUrl;
-    aplicarBgImage(profile.bgImageUrl, profile.bgOverlayOpacity || 0.35);
-    if (bgImageUrlInput) bgImageUrlInput.value = profile.bgImageUrl;
+  const profileMediaReference = profile.bgImageUrl?.startsWith(CUSTOM_MEDIA_BG_PREFIX);
+  const profileMedia = profileMediaReference
+    ? carregarCustomMedia().find(item => item.id === profile.bgImageUrl.slice(CUSTOM_MEDIA_BG_PREFIX.length))
+    : null;
+  const profileBgImageUrl = profileMedia?.url || (profileMediaReference ? '' : profile.bgImageUrl);
+  if (profileBgImageUrl) {
+    config.bgImageUrl = profileBgImageUrl;
+    config.bgMediaType = profileMedia
+      ? (profileMedia.type?.startsWith('video/') ? 'video' : 'image')
+      : profile.bgMediaType || 'image';
+    config.bgOverlayOpacity = profile.bgOverlayOpacity ?? 0.35;
+    aplicarBgImage(profileBgImageUrl, config.bgOverlayOpacity, config.bgMediaType);
+    const savedReference = profileMedia
+      ? profile.bgImageUrl
+      : profileBgImageUrl;
+    localStorage.setItem('studyTimerBgImageUrl', savedReference);
+    localStorage.setItem('studyTimerBgMediaType', config.bgMediaType);
+    localStorage.setItem('studyTimerBgOverlayOpacity', String(config.bgOverlayOpacity));
+    if (bgImageUrlInput) bgImageUrlInput.value = profileMedia || profileBgImageUrl.startsWith('data:') ? '' : profileBgImageUrl;
+    renderCustomMedia();
   }
 }
 
@@ -796,19 +821,76 @@ function salvarCustomMedia(lista) {
   localStorage.setItem('studyTimerCustomMedia', JSON.stringify(lista));
 }
 
+function setCustomMediaStatus(message) {
+  const status = document.getElementById('custom-media-status');
+  if (status) status.textContent = message;
+}
+
 function renderCustomMedia() {
   const container = document.getElementById('custom-media-list');
   if (!container) return;
   const lista = carregarCustomMedia();
   container.innerHTML = '';
+  if (lista.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'custom-media-empty';
+    empty.textContent = 'Sua coleção está vazia. Adicione uma imagem ou vídeo para começar.';
+    container.appendChild(empty);
+    return;
+  }
+
   lista.forEach((item, idx) => {
+    if (!item || typeof item.url !== 'string') return;
+    const isVideo = typeof item.type === 'string' && item.type.startsWith('video/');
     const div = document.createElement('div');
-    div.className = 'custom-media-item';
-    const nome = item.name || item.url.split('/').pop();
-    div.innerHTML = `
-      <span class="media-info" title="${item.url}">${nome}</span>
-      <button class="media-remove" data-index="${idx}" title="Remover">✖</button>
-    `;
+    const mediaType = isVideo ? 'video' : 'image';
+    const isActive = config.bgImageUrl === item.url && config.bgMediaType === mediaType;
+    div.className = `custom-media-item${isActive ? ' active' : ''}`;
+
+    const preview = document.createElement('div');
+    preview.className = 'media-preview';
+    if (isVideo) {
+      const video = document.createElement('video');
+      video.src = item.url;
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      preview.appendChild(video);
+    } else {
+      const image = document.createElement('img');
+      image.src = item.url;
+      image.alt = '';
+      image.loading = 'lazy';
+      preview.appendChild(image);
+    }
+
+    const details = document.createElement('div');
+    details.className = 'media-details';
+    const name = document.createElement('span');
+    name.className = 'media-info';
+    name.textContent = item.name || 'Mídia sem nome';
+    const type = document.createElement('span');
+    type.className = 'media-kind';
+    type.textContent = isVideo ? 'Vídeo' : 'Imagem';
+    details.append(name, type);
+
+    const actions = document.createElement('div');
+    actions.className = 'media-actions';
+    const applyButton = document.createElement('button');
+    applyButton.className = 'media-apply';
+    applyButton.type = 'button';
+    applyButton.dataset.index = String(idx);
+    applyButton.textContent = isActive ? 'Em uso' : 'Usar no fundo';
+    applyButton.setAttribute('aria-pressed', String(isActive));
+    const removeButton = document.createElement('button');
+    removeButton.className = 'media-remove';
+    removeButton.type = 'button';
+    removeButton.dataset.index = String(idx);
+    removeButton.textContent = 'Remover';
+    removeButton.setAttribute('aria-label', `Remover ${item.name || 'mídia'}`);
+    actions.append(applyButton, removeButton);
+
+    div.append(preview, details, actions);
     container.appendChild(div);
   });
 }
@@ -819,34 +901,71 @@ function adicionarCustomMedia(files) {
   const lista = carregarCustomMedia();
   const remaining = MAX_FILES - lista.length;
   if (remaining <= 0) {
-    alert('Limite de 8 arquivos atingido.');
+    setCustomMediaStatus('Limite de 8 arquivos atingido. Remova um arquivo antes de adicionar outro.');
     return;
   }
   const toProcess = Array.from(files).slice(0, remaining);
   toProcess.forEach(file => {
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      setCustomMediaStatus(`O arquivo "${file.name}" não é uma imagem ou vídeo compatível.`);
+      return;
+    }
     if (file.size > MAX_SIZE) {
-      alert(`Arquivo "${file.name}" ultrapassa 20 MB.`);
+      setCustomMediaStatus(`O arquivo "${file.name}" ultrapassa o limite de 20 MB.`);
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      lista.push({ name: file.name, url: reader.result, type: file.type });
-      salvarCustomMedia(lista);
+      if (typeof reader.result !== 'string') {
+        setCustomMediaStatus(`Não foi possível ler "${file.name}". Tente outro arquivo.`);
+        return;
+      }
+      lista.push({
+        id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: file.name,
+        url: reader.result,
+        type: file.type
+      });
+      try {
+        salvarCustomMedia(lista);
+      } catch (error) {
+        lista.pop();
+        console.error('Não foi possível salvar a mídia no armazenamento do navegador.', error);
+        setCustomMediaStatus('Não foi possível salvar este arquivo. O armazenamento do navegador pode estar cheio; tente uma mídia menor.');
+        return;
+      }
       renderCustomMedia();
+      setCustomMediaStatus(`"${file.name}" foi adicionada. Clique em “Usar no fundo” para aplicá-la.`);
+    };
+    reader.onerror = () => {
+      setCustomMediaStatus(`Não foi possível ler "${file.name}". Tente outro arquivo.`);
     };
     reader.readAsDataURL(file);
   });
 }
 
 function aplicarAjustesFundo() {
-  const brightness = document.getElementById('bg-brightness')?.value || '100';
-  const blur = document.getElementById('bg-blur')?.value || '0';
-  const current = document.body.style.backgroundImage || '';
-  const match = current.match(/linear-gradient\([^)]+\)/);
-  if (!match) return;
-  const overlay = (100 - parseFloat(brightness)) / 100;
-  const grad = `linear-gradient(rgba(255,255,255,${overlay}),rgba(0,0,0,${parseFloat(blur) / 20})),url("${config.bgImageUrl}")`;
-  document.body.style.backgroundImage = grad;
+  const brightnessInput = document.getElementById('bg-brightness');
+  const blurInput = document.getElementById('bg-blur');
+  const brightness = Math.max(0, Math.min(100, Number(brightnessInput?.value ?? 100)));
+  const blur = Math.max(0, Math.min(20, Number(blurInput?.value ?? 0)));
+  if (!Number.isFinite(brightness) || !Number.isFinite(blur)) return;
+
+  config.bgBrightness = brightness;
+  config.bgBlur = blur;
+  document.documentElement.style.setProperty('--bg-brightness', String(brightness / 100));
+  document.documentElement.style.setProperty('--bg-blur', `${blur}px`);
+  const brightnessOutput = document.getElementById('bg-brightness-value');
+  const blurOutput = document.getElementById('bg-blur-value');
+  if (brightnessOutput) brightnessOutput.value = `${brightness}%`;
+  if (blurOutput) blurOutput.value = `${blur} px`;
+  try {
+    localStorage.setItem('studyTimerBgBrightness', String(brightness));
+    localStorage.setItem('studyTimerBgBlur', String(blur));
+  } catch (error) {
+    console.error('Não foi possível salvar os ajustes do fundo.', error);
+    setCustomMediaStatus('Os ajustes foram aplicados, mas não puderam ser salvos. O armazenamento do navegador pode estar cheio.');
+  }
 }
 
 const bgBrightnessInput = document.getElementById('bg-brightness');
@@ -859,6 +978,11 @@ if (bgBrightnessInput) {
 if (bgBlurInput) {
   bgBlurInput.addEventListener('input', aplicarAjustesFundo);
 }
+document.getElementById('bg-adjustments-reset')?.addEventListener('click', () => {
+  if (bgBrightnessInput) bgBrightnessInput.value = '100';
+  if (bgBlurInput) bgBlurInput.value = '0';
+  aplicarAjustesFundo();
+});
 if (customMediaUpload) {
   customMediaUpload.addEventListener('change', (e) => {
     if (e.target.files && e.target.files.length) {
@@ -869,13 +993,52 @@ if (customMediaUpload) {
 }
 
 document.getElementById('custom-media-list')?.addEventListener('click', (e) => {
-  const btn = e.target.closest('.media-remove');
+  const btn = e.target.closest('button');
   if (!btn) return;
   const index = parseInt(btn.dataset.index || '0', 10);
   const lista = carregarCustomMedia();
-  if (index >= 0 && index < lista.length) {
+  if (!Number.isInteger(index) || index < 0 || index >= lista.length) return;
+
+  if (btn.classList.contains('media-apply')) {
+    const item = lista[index];
+    const mediaType = item.type?.startsWith('video/') ? 'video' : 'image';
+    if (!item.id) item.id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      salvarCustomMedia(lista);
+      localStorage.setItem('studyTimerBgImageUrl', `${CUSTOM_MEDIA_BG_PREFIX}${item.id}`);
+      localStorage.setItem('studyTimerBgMediaType', mediaType);
+      localStorage.setItem('studyTimerBgOverlayOpacity', String(config.bgOverlayOpacity ?? 0));
+    } catch (error) {
+      console.error('Não foi possível salvar a seleção de fundo.', error);
+      setCustomMediaStatus('A mídia foi carregada, mas não foi possível salvar a seleção. O armazenamento do navegador pode estar cheio.');
+      return;
+    }
+    config.bgImageUrl = item.url;
+    config.bgMediaType = mediaType;
+    config.bgOverlayOpacity = config.bgOverlayOpacity ?? 0;
+    if (bgImageUrlInput) bgImageUrlInput.value = '';
+    aplicarBgImage(config.bgImageUrl, config.bgOverlayOpacity, mediaType);
+    renderCustomMedia();
+    setCustomMediaStatus(`"${item.name || 'Mídia'}" está sendo usada como fundo.`);
+  } else if (btn.classList.contains('media-remove')) {
+    const removed = lista[index];
+    const savedBgReference = localStorage.getItem('studyTimerBgImageUrl');
+    const wasActive = savedBgReference === `${CUSTOM_MEDIA_BG_PREFIX}${removed.id}`
+      || (savedBgReference?.startsWith('data:') && config.bgImageUrl === removed.url);
     lista.splice(index, 1);
-    salvarCustomMedia(lista);
+    try {
+      salvarCustomMedia(lista);
+    } catch (error) {
+      console.error('Não foi possível remover a mídia do armazenamento do navegador.', error);
+      setCustomMediaStatus('Não foi possível remover este arquivo. Tente novamente.');
+      return;
+    }
+    if (wasActive) {
+      config.bgImageUrl = '';
+      localStorage.removeItem('studyTimerBgImageUrl');
+      aplicarBgImage('', config.bgOverlayOpacity, config.bgMediaType);
+      if (bgImageUrlInput) bgImageUrlInput.value = '';
+    }
     renderCustomMedia();
   }
 });
@@ -977,11 +1140,6 @@ function applySettings() {
     localStorage.setItem("studyTimerLongBreakInterval", config.longBreakInterval);
   }
 
-  if (bgImageUrlInput) {
-    config.bgImageUrl = bgImageUrlInput.value.trim();
-    localStorage.setItem("studyTimerBgImageUrl", config.bgImageUrl);
-    aplicarBgImage(config.bgImageUrl, config.bgOverlayOpacity ?? 0.35);
-  }
   if (window.__cloudSync) window.__cloudSync();
 }
 
@@ -997,7 +1155,21 @@ if (rangeAlarmVolume) rangeAlarmVolume.addEventListener('input', applySettings);
 if (cbAutoStartBreaks) cbAutoStartBreaks.addEventListener('change', applySettings);
 if (cbAutoStartPomodoros) cbAutoStartPomodoros.addEventListener('change', applySettings);
 if (inputLongBreakInterval) inputLongBreakInterval.addEventListener('change', applySettings);
-if (bgImageUrlInput) bgImageUrlInput.addEventListener('input', applySettings);
+if (bgImageUrlInput) {
+  bgImageUrlInput.addEventListener('input', () => {
+    config.bgImageUrl = bgImageUrlInput.value.trim();
+    config.bgMediaType = 'image';
+    try {
+      localStorage.setItem('studyTimerBgImageUrl', config.bgImageUrl);
+      localStorage.setItem('studyTimerBgMediaType', 'image');
+    } catch (error) {
+      console.error('Não foi possível salvar a imagem de fundo.', error);
+      setCustomMediaStatus('O fundo foi aplicado, mas não pôde ser salvo. O armazenamento do navegador pode estar cheio.');
+    }
+    aplicarBgImage(config.bgImageUrl, config.bgOverlayOpacity, 'image');
+    renderCustomMedia();
+  });
+}
 
 if (userBirthdayInput) {
   userBirthdayInput.addEventListener('input', () => {
@@ -1067,14 +1239,45 @@ function updateActiveColorPill() {
 }
 window.updateActiveColorPill = updateActiveColorPill;
 
-function aplicarBgImage(caminho, overlay) {
-  const overlayNum = isNaN(overlay) ? 0.35 : overlay;
+function aplicarBgImage(caminho, overlay, mediaType = 'image') {
+  const parsedOverlay = Number(overlay);
+  const overlayNum = Number.isFinite(parsedOverlay) ? Math.max(0, Math.min(1, parsedOverlay)) : 0.35;
+  const bgLayer = document.querySelector('.bg-layer');
+  const bgImageLayer = document.querySelector('.bg-layer-image');
+  const bgVideoLayer = document.querySelector('.bg-layer-video');
+  const isVideo = mediaType === 'video';
   document.documentElement.style.setProperty('--bg-overlay-opacity', overlayNum);
-  const grad = `linear-gradient(rgba(0,0,0,${overlayNum}),rgba(0,0,0,${overlayNum}))`;
-  if (caminho) {
-    document.body.style.backgroundImage = grad + `,url("${caminho}")`;
-  } else {
-    document.body.style.backgroundImage = grad;
+  if (bgLayer) bgLayer.style.display = caminho ? 'block' : 'none';
+  if (bgImageLayer) {
+    bgImageLayer.style.display = caminho && !isVideo ? 'block' : 'none';
+    bgImageLayer.style.backgroundImage = caminho && !isVideo ? `url(${JSON.stringify(caminho)})` : 'none';
+  }
+  if (bgVideoLayer) {
+    if (caminho && isVideo) {
+      bgVideoLayer.style.display = 'block';
+      bgVideoLayer.muted = true;
+      bgVideoLayer.loop = true;
+      bgVideoLayer.playsInline = true;
+      bgVideoLayer.onerror = () => {
+        const error = bgVideoLayer.error;
+        setCustomMediaStatus('Não foi possível carregar este vídeo como fundo.');
+        console.error('Não foi possível carregar o vídeo de fundo.', error);
+      };
+      if (bgVideoLayer.getAttribute('src') !== caminho) {
+        bgVideoLayer.src = caminho;
+        bgVideoLayer.load();
+      }
+      bgVideoLayer.play().catch((error) => {
+        setCustomMediaStatus('O navegador não conseguiu reproduzir este vídeo como fundo.');
+        console.error('Não foi possível reproduzir o vídeo de fundo.', error);
+      });
+    } else {
+      bgVideoLayer.pause();
+      bgVideoLayer.removeAttribute('src');
+      bgVideoLayer.load();
+      bgVideoLayer.style.display = 'none';
+      bgVideoLayer.onerror = null;
+    }
   }
 }
 
@@ -1084,10 +1287,13 @@ document.querySelectorAll('.theme-item').forEach((item) => {
     const overlay = parseFloat(item.dataset.overlay || '0');
     aplicarBgImage(bg, overlay);
     config.bgImageUrl = bg;
+    config.bgMediaType = 'image';
     config.bgOverlayOpacity = overlay;
     localStorage.setItem("studyTimerBgImageUrl", bg);
+    localStorage.setItem("studyTimerBgMediaType", 'image');
     localStorage.setItem("studyTimerBgOverlayOpacity", String(overlay));
     if (bgImageUrlInput) bgImageUrlInput.value = bg;
+    renderCustomMedia();
     applySettings();
   });
 });
@@ -1154,12 +1360,37 @@ if (activeProfileId) {
 }
 
 const bgSalvo = localStorage.getItem("studyTimerBgImageUrl");
-if (bgSalvo !== null) {
+const bgTipoSalvo = localStorage.getItem("studyTimerBgMediaType");
+config.bgMediaType = bgTipoSalvo === 'video' ? 'video' : 'image';
+const overlaySalvo = localStorage.getItem("studyTimerBgOverlayOpacity");
+if (overlaySalvo !== null) {
+  config.bgOverlayOpacity = parseFloat(overlaySalvo);
+}
+
+if (bgSalvo?.startsWith(CUSTOM_MEDIA_BG_PREFIX)) {
+  const mediaId = bgSalvo.slice(CUSTOM_MEDIA_BG_PREFIX.length);
+  const activeMedia = carregarCustomMedia().find(item => item.id === mediaId);
+  if (activeMedia) {
+    config.bgImageUrl = activeMedia.url;
+    config.bgMediaType = activeMedia.type?.startsWith('video/') ? 'video' : 'image';
+  } else {
+    config.bgImageUrl = '';
+    localStorage.removeItem('studyTimerBgImageUrl');
+  }
+} else if (bgSalvo !== null) {
   config.bgImageUrl = bgSalvo;
 }
-  const overlaySalvo = localStorage.getItem("studyTimerBgOverlayOpacity");
-  if (overlaySalvo !== null) {
-    config.bgOverlayOpacity = parseFloat(overlaySalvo) || 0;
+
+const brightnessSalva = localStorage.getItem('studyTimerBgBrightness');
+const blurSalvo = localStorage.getItem('studyTimerBgBlur');
+if (brightnessSalva !== null && bgBrightnessInput) bgBrightnessInput.value = brightnessSalva;
+if (blurSalvo !== null && bgBlurInput) bgBlurInput.value = blurSalvo;
+
+if (config.bgImageUrl) {
+  aplicarBgImage(config.bgImageUrl, config.bgOverlayOpacity, config.bgMediaType);
+  if (bgImageUrlInput) bgImageUrlInput.value = config.bgImageUrl.startsWith('data:') ? '' : config.bgImageUrl;
+} else {
+  aplicarBgImage('', config.bgOverlayOpacity, config.bgMediaType);
   }
 
   const asb = localStorage.getItem("studyTimerAutoStartBreaks");
@@ -1178,15 +1409,8 @@ if (bgSalvo !== null) {
     if (inputLongBreakInterval) inputLongBreakInterval.value = config.longBreakInterval;
   }
 
-  if (config.bgImageUrl) {
-    aplicarBgImage(config.bgImageUrl, config.bgOverlayOpacity);
-    if (bgImageUrlInput) bgImageUrlInput.value = config.bgImageUrl;
-  } else if (config.bgOverlayOpacity !== undefined) {
-    aplicarBgImage('', config.bgOverlayOpacity);
-  }
-if (config.bgOverlayOpacity !== undefined) {
-  document.documentElement.style.setProperty('--bg-overlay-opacity', config.bgOverlayOpacity);
-}
+  aplicarAjustesFundo();
+  renderCustomMedia();
 
 definirModo(modoAtual);
 }
