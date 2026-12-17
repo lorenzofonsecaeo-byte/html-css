@@ -158,21 +158,22 @@ function definirModo(novoModo) {
     esconderSubModos();
   } else if (novoModo === 'cronometro') {
     // Stopwatch: count up from 0 (or down to a limit if countdownMode)
-    cronometroDirection = config.countdownMode ? 'down' : 'up';
-    if (config.countdownMode) {
-      tempoTotalSegundos = Math.max(1, config.stopwatchLimit);
+    const temLimite = config.countdownMode && config.stopwatchLimit > 0;
+    cronometroDirection = temLimite ? 'down' : 'up';
+    if (temLimite) {
+      tempoTotalSegundos = config.stopwatchLimit;
     } else {
       tempoTotalSegundos = 0;
     }
     if (labelStatus) {
-      labelStatus.textContent = config.countdownMode ? "Contagem Regressiva" : "Cronômetro";
+      labelStatus.textContent = temLimite ? "Contagem Regressiva" : "Cronômetro";
       labelStatus.style.color = coresModo.cronometro;
     }
     esconderSubModos();
   }
 
   // Reset tempoRestanteMS: for stopwatch up mode, restart from 0 (elapsed)
-  if (novoModo === 'cronometro' && !config.countdownMode) {
+  if (novoModo === 'cronometro' && cronometroDirection === 'up') {
     tempoRestanteMS = 0;
   } else {
     tempoRestanteMS = tempoTotalSegundos * 1000;
@@ -187,7 +188,7 @@ function definirModo(novoModo) {
       curto: 'Pausa curta',
       longo: 'Pausa longa',
       temporizador: 'Temporizador customizado',
-      cronometro: config.countdownMode ? 'Contagem regressiva' : 'Cronômetro'
+      cronometro: cronometroDirection === 'down' ? 'Contagem regressiva' : 'Cronômetro'
     };
     brandSubtitle.textContent = subtitles[novoModo] || 'Foco • Pausas • Tarefas';
   }
@@ -207,6 +208,23 @@ function incrementarSequencia() {
   else if (modoAtual === 'curto') sequencia.curto++;
   else if (modoAtual === 'longo') sequencia.longo++;
   atualizarFireBtn();
+}
+
+function concluirContagem() {
+  pausarIntervalo();
+  playAlarm();
+
+  if (modoAtual === 'foco') {
+    incrementarSequencia();
+    const intervalo = Math.max(1, config.longBreakInterval || 4);
+    const proximaPausa = sequencia.foco % intervalo === 0 ? 'longo' : 'curto';
+    definirModo(proximaPausa);
+    if (config.autoStartBreaks) alternarCronometro();
+  } else if (modoAtual === 'curto' || modoAtual === 'longo') {
+    incrementarSequencia();
+    definirModo('foco');
+    if (config.autoStartPomodoros) alternarCronometro();
+  }
 }
 
 function atualizarFireBtn() {
@@ -233,7 +251,7 @@ function playAlarm() {
   try {
     const ctx = getAudioContext();
     const now = ctx.currentTime;
-    const volume = Math.max(0, Math.min(1, (config.alarmVolume || 80) / 100));
+    const volume = Math.max(0, Math.min(1, (config.alarmVolume ?? 80) / 100));
     const sound = config.alarmSound || 'bell';
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(volume, now);
@@ -304,9 +322,7 @@ function alternarCronometro() {
         } else {
           tempoRestanteMS = 0;
           atualizarTela();
-          pausarIntervalo();
-          incrementarSequencia();
-          playAlarm();
+          concluirContagem();
         }
       }
     }, 50);
@@ -922,15 +938,32 @@ function applySettings() {
     localStorage.setItem("studyTimerGender", config.userGender);
   }
 
-  if (inputPomodoro) config.pomodoro = parseInt(inputPomodoro.value) || 25;
-  if (inputShort) config.shortBreak = parseInt(inputShort.value) || 5;
-  if (inputLong) config.longBreak = parseInt(inputLong.value) || 15;
+  if (inputPomodoro) {
+    config.pomodoro = parseInt(inputPomodoro.value, 10) || 25;
+    localStorage.setItem("studyTimerPomodoro", config.pomodoro);
+  }
+  if (inputShort) {
+    config.shortBreak = parseInt(inputShort.value, 10) || 5;
+    localStorage.setItem("studyTimerShortBreak", config.shortBreak);
+  }
+  if (inputLong) {
+    config.longBreak = parseInt(inputLong.value, 10) || 15;
+    localStorage.setItem("studyTimerLongBreak", config.longBreak);
+  }
   if (selectAccent) {
     config.accentColor = selectAccent.value;
     document.documentElement.style.setProperty('--primary-color', config.accentColor);
+    localStorage.setItem("studyTimerAccentColor", config.accentColor);
+    updateActiveColorPill();
   }
-  if (selectAlarmSound) config.alarmSound = selectAlarmSound.value;
-  if (rangeAlarmVolume) config.alarmVolume = parseInt(rangeAlarmVolume.value, 10) || 80;
+  if (selectAlarmSound) {
+    config.alarmSound = selectAlarmSound.value;
+    localStorage.setItem("studyTimerAlarmSound", config.alarmSound);
+  }
+  if (rangeAlarmVolume) {
+    config.alarmVolume = Math.max(0, Math.min(100, parseInt(rangeAlarmVolume.value, 10)));
+    localStorage.setItem("studyTimerAlarmVolume", config.alarmVolume);
+  }
   if (cbAutoStartBreaks) {
     config.autoStartBreaks = cbAutoStartBreaks.checked;
     localStorage.setItem("studyTimerAutoStartBreaks", cbAutoStartBreaks.checked);
@@ -944,16 +977,20 @@ function applySettings() {
     localStorage.setItem("studyTimerLongBreakInterval", config.longBreakInterval);
   }
 
-  definirModo(modoAtual);
+  if (bgImageUrlInput) {
+    config.bgImageUrl = bgImageUrlInput.value.trim();
+    localStorage.setItem("studyTimerBgImageUrl", config.bgImageUrl);
+    aplicarBgImage(config.bgImageUrl, config.bgOverlayOpacity ?? 0.35);
+  }
   if (window.__cloudSync) window.__cloudSync();
 }
 
 if (userAgeInput) userAgeInput.addEventListener('input', applySettings);
 if (userGenderSelect) userGenderSelect.addEventListener('change', applySettings);
 if (userNameInput) userNameInput.addEventListener('input', applySettings);
-if (inputPomodoro) inputPomodoro.addEventListener('change', applySettings);
-if (inputShort) inputShort.addEventListener('change', applySettings);
-if (inputLong) inputLong.addEventListener('change', applySettings);
+if (inputPomodoro) inputPomodoro.addEventListener('change', () => { applySettings(); definirModo(modoAtual); });
+if (inputShort) inputShort.addEventListener('change', () => { applySettings(); definirModo(modoAtual); });
+if (inputLong) inputLong.addEventListener('change', () => { applySettings(); definirModo(modoAtual); });
 if (selectAccent) selectAccent.addEventListener('change', applySettings);
 if (selectAlarmSound) selectAlarmSound.addEventListener('change', applySettings);
 if (rangeAlarmVolume) rangeAlarmVolume.addEventListener('input', applySettings);
@@ -971,6 +1008,8 @@ if (userBirthdayInput) {
       if (userAgeInput) userAgeInput.value = age;
       config.userAge = age;
     }
+    config.userBirthday = formatted;
+    localStorage.setItem("studyTimerBirthday", formatted);
     applySettings();
   });
 }
@@ -1006,6 +1045,8 @@ function aplicarIdioma(lang) {
   // A ser implementado com um objeto de traduções
   console.log('Idioma selecionado:', lang);
 }
+
+document.querySelectorAll('.color-pill').forEach((pill) => {
   pill.addEventListener('click', () => {
     const color = pill.dataset.color;
     const sel = document.getElementById('accent-color');
@@ -1015,7 +1056,7 @@ function aplicarIdioma(lang) {
     }
     document.querySelectorAll('.color-pill').forEach(p => p.classList.toggle('active', p === pill));
   });
-;
+});
 
 function updateActiveColorPill() {
   const current = document.getElementById('accent-color')?.value;
@@ -1057,6 +1098,25 @@ const nomeSalvo = localStorage.getItem("studyTimerName");
 if (nomeSalvo && userGreeting && userNameInput) {
   userGreeting.textContent = nomeSalvo;
   userNameInput.value = nomeSalvo;
+}
+
+const pomodoroSalvo = localStorage.getItem("studyTimerPomodoro");
+if (pomodoroSalvo && inputPomodoro) inputPomodoro.value = config.pomodoro = parseInt(pomodoroSalvo, 10) || 25;
+const pausaCurtaSalva = localStorage.getItem("studyTimerShortBreak");
+if (pausaCurtaSalva && inputShort) inputShort.value = config.shortBreak = parseInt(pausaCurtaSalva, 10) || 5;
+const pausaLongaSalva = localStorage.getItem("studyTimerLongBreak");
+if (pausaLongaSalva && inputLong) inputLong.value = config.longBreak = parseInt(pausaLongaSalva, 10) || 15;
+const corSalva = localStorage.getItem("studyTimerAccentColor");
+if (corSalva && selectAccent) {
+  selectAccent.value = config.accentColor = corSalva;
+  document.documentElement.style.setProperty('--primary-color', corSalva);
+}
+const alarmeSalvo = localStorage.getItem("studyTimerAlarmSound");
+if (alarmeSalvo && selectAlarmSound) config.alarmSound = selectAlarmSound.value = alarmeSalvo;
+const volumeSalvo = localStorage.getItem("studyTimerAlarmVolume");
+if (volumeSalvo !== null && rangeAlarmVolume) {
+  config.alarmVolume = Math.max(0, Math.min(100, parseInt(volumeSalvo, 10) || 0));
+  rangeAlarmVolume.value = config.alarmVolume;
 }
 
 const ageSalvo = localStorage.getItem("studyTimerAge");
